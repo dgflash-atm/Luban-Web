@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Luban AI Studio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Marked.js (Markdown) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- Highlight.js (Code Syntax) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <style>
+    :root {
+      --bg-main: #09090b;
+      --bg-sidebar: #18181b;
+      --border-color: #27272a;
+      --text-main: #f4f4f5;
+    }
+    body.light-theme {
+      --bg-main: #f8fafc;
+      --bg-sidebar: #ffffff;
+      --border-color: #e2e8f0;
+      --text-main: #0f172a;
+    }
+    body { background-color: var(--bg-main); color: var(--text-main); }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 4px; }
+
+    .think-box {
+      border-left: 3px solid #6366f1;
+      background: rgba(99, 102, 241, 0.08);
+      border-radius: 0 10px 10px 0;
+    }
+    pre { position: relative; margin: 10px 0; border-radius: 8px; overflow: hidden; }
+    pre code.hljs { padding: 34px 12px 12px 12px !important; font-size: 0.86rem; font-family: monospace; }
+    .code-header {
+      position: absolute; top: 0; left: 0; right: 0; height: 30px;
+      background: #1e1e24; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; font-size: 11px; color: #a1a1aa; border-bottom: 1px solid #2e2e38;
+    }
+    .copy-btn { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+    .copy-btn:hover { color: #fff; }
+  </style>
+</head>
+<body class="flex h-screen overflow-hidden font-sans select-none transition-colors duration-200">
+
+  <!-- ================= SIDEBAR ================= -->
+  <aside id="sidebar" class="w-72 bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] flex flex-col z-40 shrink-0">
+    <div class="p-4 border-b border-[var(--border-color)] flex items-center justify-between">
+      <div class="flex items-center space-x-2.5">
+        <div class="p-2 bg-indigo-600/20 text-indigo-400 rounded-xl border border-indigo-500/30">
+          <i class="ph-duotone ph-cube text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-sm bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">Luban Studio</h1>
+          <p class="text-[10px] text-zinc-400">Universal LLM Architect</p>
+        </div>
+      </div>
+      <button onclick="toggleSidebar()" class="p-1.5 text-zinc-400 hover:text-white lg:hidden"><i class="ph ph-x text-lg"></i></button>
+    </div>
+
+    <!-- New Chat & Search -->
+    <div class="p-3 space-y-2 border-b border-[var(--border-color)]">
+      <button onclick="createNewChat()" class="w-full flex items-center justify-center space-x-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-4 rounded-xl shadow-lg shadow-indigo-600/20 transition text-sm">
+        <i class="ph ph-plus-circle text-lg"></i>
+        <span>New Conversation</span>
+      </button>
+      <div class="relative">
+        <i class="ph ph-magnifying-glass absolute left-3 top-2.5 text-zinc-500 text-xs"></i>
+        <input type="text" id="searchChat" oninput="filterSessions(this.value)" placeholder="Search conversations..."
+          class="w-full bg-zinc-900/60 border border-[var(--border-color)] rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-300 outline-none focus:border-indigo-500">
+      </div>
+    </div>
+
+    <!-- Session List -->
+    <div class="flex-1 overflow-y-auto p-2 space-y-1 select-none" id="sessionList"></div>
+
+    <!-- Sidebar Footer -->
+    <div class="p-3 border-t border-[var(--border-color)] text-xs text-zinc-400 flex items-center justify-between">
+      <div class="flex items-center space-x-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="text-[11px]">Memory Active</span>
+      </div>
+      <div class="flex items-center space-x-1">
+        <button onclick="exportAllChats()" title="Export JSON" class="p-1.5 hover:text-white rounded-lg"><i class="ph ph-download-simple text-base"></i></button>
+        <button onclick="toggleSettingsModal()" title="Settings" class="p-1.5 hover:text-white rounded-lg"><i class="ph ph-sliders text-base"></i></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN CHAT ================= -->
+  <main class="flex-1 flex flex-col h-full bg-[var(--bg-main)] relative overflow-hidden">
+    <!-- Navbar -->
+    <header class="h-14 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)]/50 backdrop-blur px-4 flex items-center justify-between shrink-0">
+      <div class="flex items-center space-x-3">
+        <button onclick="toggleSidebar()" class="p-1.5 text-zinc-400 hover:text-white rounded-lg"><i class="ph ph-list text-xl"></i></button>
+        <div class="flex items-center space-x-2">
+          <span id="currentChatTitle" class="text-sm font-semibold truncate max-w-xs sm:max-w-md">New Conversation</span>
+          <button onclick="renameCurrentChat()" title="Rename" class="text-zinc-500 hover:text-zinc-300 p-1"><i class="ph ph-pencil-simple text-xs"></i></button>
+        </div>
+      </div>
+      <div class="flex items-center space-x-1">
+        <button onclick="toggleTheme()" id="themeBtn" title="Theme" class="p-2 text-zinc-400 hover:text-yellow-400 rounded-lg"><i class="ph ph-moon text-lg" id="themeIcon"></i></button>
+        <button onclick="exportCurrentChatMarkdown()" title="Export Markdown" class="p-2 text-zinc-400 hover:text-indigo-400 rounded-lg"><i class="ph ph-file-md text-lg"></i></button>
+        <button onclick="clearCurrentChat()" title="Clear Chat" class="p-2 text-zinc-400 hover:text-red-400 rounded-lg"><i class="ph ph-trash text-lg"></i></button>
+        <button onclick="toggleSettingsModal()" title="Settings" class="p-2 text-zinc-400 hover:text-indigo-400 rounded-lg"><i class="ph ph-sliders text-lg"></i></button>
+      </div>
+    </header>
+
+    <!-- Message Container -->
+    <div id="messagesContainer" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 select-text">
+      <div id="welcomePlaceholder" class="h-full flex flex-col items-center justify-center text-center p-6 text-zinc-500 space-y-3">
+        <div class="p-4 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-color)] text-indigo-400 shadow-xl">
+          <i class="ph ph-cube text-4xl"></i>
+        </div>
+        <h2 class="text-xl font-bold text-zinc-200">Luban AI Studio</h2>
+        <p class="max-w-md text-xs leading-relaxed text-zinc-400">Multi-Provider LLM WebUI • Long-Term Project Memory • Live Web Search</p>
+      </div>
+    </div>
+
+    <!-- Image Preview Bar -->
+    <div id="imagePreviewContainer" class="hidden px-6 py-2 bg-zinc-900/60 flex items-center space-x-3 border-t border-[var(--border-color)]">
+      <div class="relative">
+        <img id="imagePreview" src="" class="h-16 w-16 object-cover rounded-xl border border-indigo-500 shadow">
+        <button onclick="removeAttachedImage()" class="absolute -top-2 -right-2 bg-red-600 text-white rounded-full p-1"><i class="ph ph-x text-xs"></i></button>
+      </div>
+      <span class="text-xs text-zinc-400">Image attached for vision inference</span>
+    </div>
+
+    <!-- Input Bar -->
+    <div class="p-4 bg-[var(--bg-main)] border-t border-[var(--border-color)] shrink-0">
+      <div class="max-w-4xl mx-auto flex items-end space-x-2 bg-[var(--bg-sidebar)] border border-[var(--border-color)] rounded-2xl p-2 focus-within:border-indigo-500 transition">
+        
+        <label class="cursor-pointer p-2.5 text-zinc-400 hover:text-indigo-400 rounded-xl" title="Attach Image">
+          <i class="ph ph-image text-xl"></i>
+          <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="handleImageSelect(event)">
+        </label>
+
+        <button id="webSearchBtn" onclick="toggleWebSearch()" title="Internet Live Search" class="p-2.5 text-zinc-400 hover:text-indigo-400 rounded-xl transition">
+          <i class="ph ph-globe text-xl" id="webSearchIcon"></i>
+        </button>
+
+        <textarea id="promptInput" rows="1" placeholder="Type a message or drop an image... (Shift + Enter for new line)"
+          class="flex-1 bg-transparent border-0 resize-none outline-none text-[var(--text-main)] placeholder-zinc-500 max-h-36 py-2 px-1 text-sm md:text-base leading-relaxed"
+          onkeydown="handleKeyDown(event)" oninput="autoGrow(this)"></textarea>
+
+        <button id="sendBtn" onclick="sendMessage()" class="p-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-md">
+          <i class="ph ph-paper-plane-right text-lg"></i>
+        </button>
+        <button id="stopBtn" onclick="stopGeneration()" class="hidden p-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-md">
+          <i class="ph ph-stop text-lg"></i>
+        </button>
+      </div>
+      <div class="text-center text-[11px] text-zinc-500 mt-2 flex justify-center items-center space-x-3">
+        <span>Press <kbd class="px-1.5 py-0.5 bg-zinc-800 rounded text-zinc-400 text-[10px]">Enter</kbd> to send</span>
+        <span>•</span>
+        <span id="webSearchStatus">Web Search: OFF</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= LUBAN SETTINGS MODAL ================= -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-[var(--bg-sidebar)] border border-[var(--border-color)] rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+        <h3 class="font-bold text-base flex items-center space-x-2">
+          <i class="ph ph-sliders text-indigo-400 text-lg"></i>
+          <span>Luban Studio Parameters</span>
+        </h3>
+        <button onclick="toggleSettingsModal()" class="text-zinc-400 hover:text-white"><i class="ph ph-x text-lg"></i></button>
+      </div>
+
+      <!-- Provider API Configuration (OpenAI, Groq, DeepSeek, Local) -->
+      <div class="space-y-2 p-3 bg-zinc-900/60 border border-[var(--border-color)] rounded-xl">
+        <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">🌐 AI Provider Endpoint</span>
+        <div>
+          <label class="text-[11px] text-zinc-400">API Endpoint URL</label>
+          <input type="text" id="settingEndpoint" placeholder="Default: http://127.0.0.1:8080/v1/chat/completions" class="w-full bg-zinc-950 border border-[var(--border-color)] rounded-lg p-2 text-xs text-zinc-200 outline-none">
+        </div>
+        <div>
+          <label class="text-[11px] text-zinc-400">API Key (Leave empty for Local Llama)</label>
+          <input type="password" id="settingApiKey" placeholder="sk-..." class="w-full bg-zinc-950 border border-[var(--border-color)] rounded-lg p-2 text-xs text-zinc-200 outline-none">
+        </div>
+      </div>
+
+      <!-- Max Output Tokens -->
+      <div class="space-y-1">
+        <div class="flex justify-between text-xs text-zinc-400">
+          <span>Max Output Tokens</span>
+          <span id="maxTokensVal" class="text-indigo-400 font-mono font-bold">4096</span>
+        </div>
+        <input type="range" id="settingMaxTokens" min="256" max="8192" step="256" value="4096" oninput="updateSetting('maxTokens', this.value)" class="w-full accent-indigo-500">
+      </div>
+
+      <!-- Input Context Limit -->
+      <div class="space-y-1">
+        <div class="flex justify-between text-xs text-zinc-400">
+          <span>Input Context Limit (Tokens)</span>
+          <span id="contextVal" class="text-indigo-400 font-mono font-bold">8192</span>
+        </div>
+        <input type="range" id="settingContextLimit" min="1024" max="16384" step="1024" value="8192" oninput="updateSetting('context', this.value)" class="w-full accent-indigo-500">
+      </div>
+
+      <!-- Temperature & Top-P -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs text-zinc-400"><span>Temperature</span><span id="tempVal" class="text-indigo-400 font-mono">0.6</span></div>
+          <input type="range" id="settingTemp" min="0" max="1.5" step="0.05" value="0.6" oninput="updateSetting('temp', this.value)" class="w-full accent-indigo-500">
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs text-zinc-400"><span>Top-P</span><span id="topPVal" class="text-indigo-400 font-mono">0.9</span></div>
+          <input type="range" id="settingTopP" min="0.1" max="1.0" step="0.05" value="0.9" oninput="updateSetting('topP', this.value)" class="w-full accent-indigo-500">
+        </div>
+      </div>
+
+      <!-- Thinking Toggle -->
+      <div class="flex items-center justify-between py-2 border-t border-[var(--border-color)]">
+        <div>
+          <div class="text-sm font-medium">Reasoning / Thinking Mode</div>
+          <div class="text-[11px] text-zinc-500">အတွင်းကျကျစဉ်းစားချက်များ ဖော်ပြရန်</div>
+        </div>
+        <input type="checkbox" id="settingThinking" checked class="w-5 h-5 accent-indigo-500 rounded cursor-pointer" onchange="saveSettingsToStorage()">
+      </div>
+
+      <!-- Long-Term Memory Editor -->
+      <div class="space-y-1 pt-2 border-t border-[var(--border-color)]">
+        <div class="flex justify-between items-center">
+          <label class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">💾 Project Memory</label>
+          <button onclick="saveMemoryDirectly()" class="text-[10px] text-indigo-400 hover:underline">Save to HF</button>
+        </div>
+        <textarea id="settingMemory" rows="3" class="w-full bg-zinc-950 border border-[var(--border-color)] rounded-xl p-2.5 text-xs text-zinc-300 font-mono outline-none"></textarea>
+      </div>
+
+      <button onclick="toggleSettingsModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 py-2.5 rounded-xl font-medium text-sm transition">Save & Close</button>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    let sessions = [];
+    let activeSessionId = null;
+    let attachedImageBase64 = null;
+    let abortController = null;
+    let isWebSearchEnabled = false;
+
+    function loadSettings() {
+      const s = JSON.parse(localStorage.getItem("luban_settings") || "{}");
+      document.getElementById("settingTemp").value = s.temp || 0.6;
+      document.getElementById("tempVal").innerText = s.temp || 0.6;
+      document.getElementById("settingTopP").value = s.topP || 0.9;
+      document.getElementById("topPVal").innerText = s.topP || 0.9;
+      document.getElementById("settingMaxTokens").value = s.maxTokens || 4096;
+      document.getElementById("maxTokensVal").innerText = s.maxTokens || 4096;
+      document.getElementById("settingContextLimit").value = s.context || 8192;
+      document.getElementById("contextVal").innerText = s.context || 8192;
+      document.getElementById("settingThinking").checked = s.thinking !== undefined ? s.thinking : true;
+      document.getElementById("settingEndpoint").value = s.endpoint || "";
+      document.getElementById("settingApiKey").value = s.apiKey || "";
+    }
+
+    function updateSetting(k, v) {
+      if(k==='temp') document.getElementById('tempVal').innerText = v;
+      if(k==='topP') document.getElementById('topPVal').innerText = v;
+      if(k==='maxTokens') document.getElementById('maxTokensVal').innerText = v;
+      if(k==='context') document.getElementById('contextVal').innerText = v;
+      saveSettingsToStorage();
+    }
+
+    function saveSettingsToStorage() {
+      const s = {
+        temp: parseFloat(document.getElementById("settingTemp").value),
+        topP: parseFloat(document.getElementById("settingTopP").value),
+        maxTokens: parseInt(document.getElementById("settingMaxTokens").value),
+        context: parseInt(document.getElementById("settingContextLimit").value),
+        thinking: document.getElementById("settingThinking").checked,
+        endpoint: document.getElementById("settingEndpoint").value.trim(),
+        apiKey: document.getElementById("settingApiKey").value.trim()
+      };
+      localStorage.setItem("luban_settings", JSON.stringify(s));
+    }
+
+    function toggleTheme() {
+      document.body.classList.toggle("light-theme");
+      const isLight = document.body.classList.contains("light-theme");
+      document.getElementById("themeIcon").className = isLight ? "ph ph-sun text-lg text-yellow-500" : "ph ph-moon text-lg";
+      localStorage.setItem("theme", isLight ? "light" : "dark");
+    }
+
+    function toggleWebSearch() {
+      isWebSearchEnabled = !isWebSearchEnabled;
+      const btn = document.getElementById("webSearchBtn");
+      const status = document.getElementById("webSearchStatus");
+      if(isWebSearchEnabled) {
+        btn.classList.add("text-indigo-400", "bg-indigo-600/20");
+        status.innerText = "Web Search: ON";
+        status.classList.add("text-indigo-400");
+      } else {
+        btn.classList.remove("text-indigo-400", "bg-indigo-600/20");
+        status.innerText = "Web Search: OFF";
+        status.classList.remove("text-indigo-400");
+      }
+    }
+
+    async function loadMemory() {
+      try {
+        const res = await fetch('/api/memory');
+        const data = await res.json();
+        document.getElementById("settingMemory").value = JSON.stringify(data, null, 2);
+      } catch(e){}
+    }
+
+    async function saveMemoryDirectly() {
+      try {
+        const val = JSON.parse(document.getElementById("settingMemory").value);
+        await fetch('/api/memory', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(val) });
+        alert("Memory updated successfully!");
+      } catch(e) { alert("Invalid JSON format."); }
+    }
+
+    async function init() {
+      loadSettings();
+      loadMemory();
+      if(localStorage.getItem("theme") === "light") toggleTheme();
+
+      try {
+        const res = await fetch('/api/history');
+        sessions = await res.json();
+      } catch (e) { sessions = []; }
+
+      if (!sessions || sessions.length === 0) createNewChat();
+      else { renderSessionList(); switchSession(sessions[0].id); }
+    }
+
+    function createNewChat() {
+      const newSession = { id: "chat_" + Date.now(), title: "New Conversation", messages: [] };
+      sessions.unshift(newSession);
+      renderSessionList();
+      switchSession(newSession.id);
+      saveSessions();
+    }
+
+    function renderSessionList(list = sessions) {
+      const container = document.getElementById("sessionList");
+      container.innerHTML = "";
+      list.forEach(s => {
+        const isActive = s.id === activeSessionId;
+        const item = document.createElement("div");
+        item.className = `group flex items-center justify-between p-2.5 rounded-xl cursor-pointer text-xs transition ${
+          isActive ? 'bg-zinc-800 text-white font-medium border border-zinc-700/60 shadow-sm' : 'text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200'
+        }`;
+        item.onclick = () => switchSession(s.id);
+        item.innerHTML = `
+          <div class="flex items-center space-x-2 truncate flex-1">
+            <i class="ph ph-chat-teardrop text-sm text-indigo-400 shrink-0"></i>
+            <span class="truncate">${s.title}</span>
+          </div>
+          <div class="opacity-0 group-hover:opacity-100 flex items-center space-x-1 shrink-0 ml-1">
+            <button onclick="event.stopPropagation(); renameSession('${s.id}')" class="p-1 hover:text-indigo-400"><i class="ph ph-pencil-simple"></i></button>
+            <button onclick="event.stopPropagation(); deleteSession('${s.id}')" class="p-1 hover:text-red-400"><i class="ph ph-trash"></i></button>
+          </div>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    function filterSessions(q) {
+      renderSessionList(sessions.filter(s => s.title.toLowerCase().includes(q.toLowerCase())));
+    }
+
+    function switchSession(id) {
+      activeSessionId = id;
+      renderSessionList();
+      const s = sessions.find(item => item.id === id);
+      if(!s) return;
+      document.getElementById("currentChatTitle").innerText = s.title;
+      const c = document.getElementById("messagesContainer");
+      c.innerHTML = "";
+
+      if(s.messages.length === 0) {
+        document.getElementById("welcomePlaceholder").classList.remove("hidden");
+        c.appendChild(document.getElementById("welcomePlaceholder"));
+      } else {
+        s.messages.forEach(msg => appendMessageUI(msg.role, msg.content, msg.image));
+      }
+      scrollToBottom();
+    }
+
+    function deleteSession(id) {
+      sessions = sessions.filter(s => s.id !== id);
+      if(sessions.length === 0) createNewChat();
+      else switchSession(sessions[0].id);
+      saveSessions();
+    }
+
+    function renameSession(id) {
+      const s = sessions.find(item => item.id === id);
+      if(!s) return;
+      const nt = prompt("New title:", s.title);
+      if(nt && nt.trim()) {
+        s.title = nt.trim();
+        renderSessionList();
+        if(s.id === activeSessionId) document.getElementById("currentChatTitle").innerText = s.title;
+        saveSessions();
+      }
+    }
+    function renameCurrentChat() { if(activeSessionId) renameSession(activeSessionId); }
+
+    function clearCurrentChat() {
+      const s = sessions.find(item => item.id === activeSessionId);
+      if(s && confirm("Clear messages in this chat?")) {
+        s.messages = [];
+        switchSession(s.id);
+        saveSessions();
+      }
+    }
+
+    async function saveSessions() {
+      await fetch('/api/history', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sessions) });
+    }
+
+    function formatMessageContent(content) {
+      let formatted = content;
+      if (formatted.includes("<think>")) {
+        formatted = formatted.replace(
+          /<think>([\\s\\S]*?)(<\\/think>|$)/g,
+          `<details open class="think-box p-3 my-2 text-xs text-indigo-300 font-mono">
+             <summary class="cursor-pointer font-bold select-none text-indigo-400">🧠 Thought Process (စဉ်းစားတွေးခေါ်မှု အဆင့်ဆင့်)</summary>
+             <div class="mt-2 text-zinc-300 whitespace-pre-wrap leading-relaxed select-text">$1</div>
+           </details>`
+        );
+      }
+      return marked.parse(formatted);
+    }
+
+    function postProcessCodeBlocks(container) {
+      container.querySelectorAll("pre").forEach(pre => {
+        if (pre.querySelector(".code-header")) return;
+        const code = pre.querySelector("code");
+        const lang = (code.className.match(/language-(\\w+)/) || [, "code"])[1];
+        const header = document.createElement("div");
+        header.className = "code-header";
+        header.innerHTML = `<span>${lang}</span><div class="copy-btn" onclick="copyCode(this)"><i class="ph ph-copy"></i><span>Copy</span></div>`;
+        pre.prepend(header);
+      });
+    }
+
+    function copyCode(btn) {
+      const code = btn.closest("pre").querySelector("code").innerText;
+      navigator.clipboard.writeText(code).then(() => {
+        btn.innerHTML = '<i class="ph ph-check text-emerald-400"></i><span class="text-emerald-400">Copied!</span>';
+        setTimeout(() => btn.innerHTML = '<i class="ph ph-copy"></i><span>Copy</span>', 2000);
+      });
+    }
+
+    function appendMessageUI(role, content, img = null) {
+      const container = document.getElementById("messagesContainer");
+      const ph = document.getElementById("welcomePlaceholder");
+      if(ph) ph.classList.add("hidden");
+
+      const msgDiv = document.createElement("div");
+      msgDiv.className = `flex ${role === 'user' ? 'justify-end' : 'justify-start'} w-full group`;
+
+      const bubble = document.createElement("div");
+      bubble.className = role === 'user'
+        ? "max-w-[85%] sm:max-w-[70%] bg-indigo-600 text-white rounded-2xl rounded-tr-sm px-4 py-3 shadow"
+        : "max-w-[95%] sm:max-w-[85%] bg-[var(--bg-sidebar)] border border-[var(--border-color)] text-[var(--text-main)] rounded-2xl rounded-tl-sm px-5 py-4 shadow-sm";
+
+      let imgHtml = img ? `<img src="${img}" class="rounded-xl max-h-72 mb-2 border border-zinc-700 shadow">` : "";
+      bubble.innerHTML = imgHtml + `<div class="message-body text-sm leading-relaxed">${formatMessageContent(content)}</div>`;
+
+      if(role === 'assistant') {
+        const actionRow = document.createElement("div");
+        actionRow.className = "flex items-center space-x-3 text-xs text-zinc-500 mt-3 pt-2 border-t border-[var(--border-color)]";
+        actionRow.innerHTML = `
+          <button onclick="copyFullMessage(this)" class="hover:text-zinc-200 flex items-center space-x-1"><i class="ph ph-copy"></i><span>Copy</span></button>
+          <button onclick="regenerateLastResponse()" class="hover:text-indigo-400 flex items-center space-x-1"><i class="ph ph-arrows-clockwise"></i><span>Regenerate</span></button>
+        `;
+        bubble.appendChild(actionRow);
+      }
+
+      msgDiv.appendChild(bubble);
+      container.appendChild(msgDiv);
+      hljs.highlightAll();
+      postProcessCodeBlocks(bubble);
+      scrollToBottom();
+      return bubble.querySelector(".message-body");
+    }
+
+    async function sendMessage(overrideText = null) {
+      const input = document.getElementById("promptInput");
+      const text = overrideText || input.value.trim();
+      if (!text && !attachedImageBase64) return;
+
+      const s = sessions.find(item => item.id === activeSessionId);
+      if(!s) return;
+
+      if(s.messages.length === 0) {
+        s.title = text.slice(0, 25) || "Image Inquiry";
+        renderSessionList();
+      }
+
+      s.messages.push({ role: "user", content: text, image: attachedImageBase64 });
+      appendMessageUI("user", text, attachedImageBase64);
+
+      input.value = "";
+      autoGrow(input);
+      removeAttachedImage();
+
+      document.getElementById("sendBtn").classList.add("hidden");
+      document.getElementById("stopBtn").classList.remove("hidden");
+
+      saveSettingsToStorage();
+      const temp = parseFloat(document.getElementById("settingTemp").value);
+      const top_p = parseFloat(document.getElementById("settingTopP").value);
+      const max_tokens = parseInt(document.getElementById("settingMaxTokens").value);
+      const context_limit = parseInt(document.getElementById("settingContextLimit").value);
+      const thinking = document.getElementById("settingThinking").checked;
+      const endpoint = document.getElementById("settingEndpoint").value.trim();
+      const apiKey = document.getElementById("settingApiKey").value.trim();
+
+      const trimmed = s.messages.slice(-Math.floor(context_limit / 200));
+      const apiMsgs = [];
+      trimmed.forEach(m => {
+        if(m.image) {
+          apiMsgs.push({ role: m.role, content: [{ type: "text", text: m.content }, { type: "image_url", image_url: { url: m.image } }] });
+        } else {
+          apiMsgs.push({ role: m.role, content: m.content });
+        }
+      });
+
+      const assistantBody = appendMessageUI("assistant", "Thinking...");
+      let fullText = "";
+      abortController = new AbortController();
+
+      try {
+        const response = await fetch("/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: abortController.signal,
+          body: JSON.stringify({
+            messages: apiMsgs,
+            temperature: temp,
+            top_p: top_p,
+            max_tokens: max_tokens,
+            stream: true,
+            web_search: isWebSearchEnabled,
+            custom_endpoint: endpoint || null,
+            custom_api_key: apiKey || null,
+            chat_template_kwargs: { "enable_thinking": thinking }
+          })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        assistantBody.innerHTML = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value);
+          const lines = chunk.split("\\n");
+          for (let line of lines) {
+            if (line.startsWith("data: ") && line !== "data: [DONE]") {
+              try {
+                const parsed = JSON.parse(line.replace("data: ", ""));
+                fullText += parsed.choices[0].delta.content || "";
+                assistantBody.innerHTML = formatMessageContent(fullText);
+                scrollToBottom();
+              } catch (e) {}
+            }
+          }
+        }
+        s.messages.push({ role: "assistant", content: fullText });
+        saveSessions();
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          s.messages.push({ role: "assistant", content: fullText + " *(Stopped)*" });
+          saveSessions();
+        } else {
+          assistantBody.innerText = "Error: Failed to stream response.";
+        }
+      } finally {
+        document.getElementById("sendBtn").classList.remove("hidden");
+        document.getElementById("stopBtn").classList.add("hidden");
+        hljs.highlightAll();
+        postProcessCodeBlocks(assistantBody.closest("div"));
+      }
+    }
+
+    function stopGeneration() { if(abortController) abortController.abort(); }
+
+    function regenerateLastResponse() {
+      const s = sessions.find(item => item.id === activeSessionId);
+      if(!s || s.messages.length === 0) return;
+      if(s.messages[s.messages.length - 1].role === 'assistant') s.messages.pop();
+      const lastUser = s.messages.pop();
+      switchSession(s.id);
+      sendMessage(lastUser.content);
+    }
+
+    function copyFullMessage(btn) {
+      const b = btn.closest(".group").querySelector(".message-body");
+      navigator.clipboard.writeText(b.innerText).then(() => {
+        const sp = btn.querySelector("span");
+        sp.innerText = "Copied!";
+        setTimeout(() => sp.innerText = "Copy", 2000);
+      });
+    }
+
+    function exportCurrentChatMarkdown() {
+      const s = sessions.find(item => item.id === activeSessionId);
+      if (!s) return;
+      let md = `# ${s.title}\\n\\n`;
+      s.messages.forEach(m => md += `### ${m.role.toUpperCase()}:\\n${m.content}\\n\\n---\\n\\n`);
+      downloadBlob(md, `${s.title.replace(/\\s+/g, '_')}.md`, "text/markdown");
+    }
+
+    function exportAllChats() {
+      downloadBlob(JSON.stringify(sessions, null, 2), "luban_all_chats.json", "application/json");
+    }
+
+    function downloadBlob(c, fn, t) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([c], { type: t }));
+      a.download = fn;
+      a.click();
+    }
+
+    function handleImageSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = (evt) => {
+        attachedImageBase64 = evt.target.result;
+        document.getElementById("imagePreview").src = attachedImageBase64;
+        document.getElementById("imagePreviewContainer").classList.remove("hidden");
+      };
+      r.readAsDataURL(file);
+    }
+
+    function removeAttachedImage() {
+      attachedImageBase64 = null;
+      document.getElementById("imageInput").value = "";
+      document.getElementById("imagePreviewContainer").classList.add("hidden");
+    }
+
+    function handleKeyDown(e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
+    function autoGrow(el) { el.style.height = "5px"; el.style.height = el.scrollHeight + "px"; }
+    function scrollToBottom() { const c = document.getElementById("messagesContainer"); c.scrollTop = c.scrollHeight; }
+    function toggleSidebar() { document.getElementById("sidebar").classList.toggle("hidden"); }
+    function toggleSettingsModal() { document.getElementById("settingsModal").classList.toggle("hidden"); }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
